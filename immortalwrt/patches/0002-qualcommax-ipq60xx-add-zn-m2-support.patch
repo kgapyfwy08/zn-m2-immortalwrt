@@ -1,0 +1,131 @@
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+index a191339..9f2525a 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
++++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+@@ -41,7 +41,8 @@ tplink,eap610-outdoor|\
+ tplink,eap623-outdoor-hd-v1|\
+ tplink,eap620-hd-v2|\
+ tplink,eap620-hd-v3|\
+-tplink,eap625-outdoor-hd-v1)
++tplink,eap625-outdoor-hd-v1|\
++zn,m2)
+ 	ubootenv_add_mtd "0:appsblenv" "0x0" "0x40000" "0x20000"
+ 	;;
+ yuncore,fap650)
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index 23d20e0..d661331 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -143,7 +143,8 @@ ALLWIFIBOARDS:= \
+ 	zyxel_nbg7815 \
+ 	zyxel_nwa110ax \
+ 	zyxel_nwa210ax \
+-	zyxel_scr50axe
++	zyxel_scr50axe \
++	zn_m2
+ 
+ ALLWIFIPACKAGES:=$(foreach BOARD,$(ALLWIFIBOARDS),ipq-wifi-$(BOARD))
+ 
+@@ -365,5 +366,6 @@ $(eval $(call generate-ipq-wifi-package,zyxel_nbg7815,Zyxel NBG7815))
+ $(eval $(call generate-ipq-wifi-package,zyxel_nwa110ax,Zyxel NWA110AX))
+ $(eval $(call generate-ipq-wifi-package,zyxel_nwa210ax,Zyxel NWA210AX))
+ $(eval $(call generate-ipq-wifi-package,zyxel_scr50axe,Zyxel SCR50AXE))
++$(eval $(call generate-ipq-wifi-package,zn_m2,ZN M2))
+ 
+ $(foreach PACKAGE,$(ALLWIFIPACKAGES),$(eval $(call BuildPackage,$(PACKAGE))))
+diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
+index faf5b08..18e5838 100644
+--- a/target/linux/qualcommax/image/ipq60xx.mk
++++ b/target/linux/qualcommax/image/ipq60xx.mk
+@@ -417,3 +417,16 @@ define Device/yuncore_fap650
+ 	IMAGE/factory.ubin := append-ubi | qsdk-ipq-factory-nand
+ endef
+ TARGET_DEVICES += yuncore_fap650
++
++define Device/zn_m2
++	$(call Device/FitImage)
++	$(call Device/UbiFit)
++	DEVICE_VENDOR := ZN
++	DEVICE_MODEL := M2
++	BLOCKSIZE := 128k
++	PAGESIZE := 2048
++	SOC := ipq6000
++	DEVICE_DTS_CONFIG := config@cp03-c1
++	DEVICE_PACKAGES := ipq-wifi-zn_m2
++endef
++TARGET_DEVICES += zn_m2
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+index 73b4690..ad2a386 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+@@ -43,6 +43,12 @@ netgear,wax610y)
+ mikrotik,chateau-5g-r17-ax)
+ 	ucidef_set_led_netdev "eth" "ETH" "green:lan" "br-lan" "tx rx link"
+ 	;;
++zn,m2)
++	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "wan" "link tx rx"
++	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "br-lan" "link tx rx"
++	ucidef_set_led_netdev "wlan2g" "WLAN2G" "blue:wlan-2ghz" "phy1-ap0" "link tx rx"
++	ucidef_set_led_netdev "wlan5g" "WLAN5G" "blue:wlan-5ghz" "phy0-ap0" "link tx rx"
++	;;
+ esac
+ 
+ board_config_flush
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+index 75b5fc5..173faec 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+@@ -39,7 +39,8 @@ ipq60xx_setup_interfaces()
+ 	jdcloud,re-cs-07|\
+ 	jdcloud,re-ss-01|\
+ 	netgear,rbr350|\
+-	qihoo,360v6)
++	qihoo,360v6|\
++	zn,m2)
+ 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "wan"
+ 		;;
+ 	netgear,wax214)
+@@ -84,6 +85,11 @@ ipq60xx_setup_macs()
+ 		label_mac=$(get_mac_binary /tmp/factory_data/default-mac 0)
+ 		lan_mac=$label_mac
+ 		;;
++	zn,m2)
++		wan_mac=$(mtd_get_mac_binary 0:art 0x0)
++		lan_mac=$(mtd_get_mac_binary 0:art 0x6)
++		label_mac=$lan_mac
++		;;
+ 	esac
+ 
+ 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" $lan_mac
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+index 646f3c0..a6977f3 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+@@ -108,6 +108,13 @@ case "$FIRMWARE" in
+ 	yuncore,fap650)
+ 		caldata_extract "0:art" 0x1000 0x20000
+ 		;;
++	zn,m2)
++		caldata_extract "0:art" 0x1000 0x10000
++		label_mac=$(mtd_get_mac_binary 0:art 0x6)
++		ath11k_patch_mac $(macaddr_add $label_mac 1) 0
++		ath11k_patch_mac $(macaddr_add $label_mac 2) 1
++		ath11k_set_macflag
++		;;
+ 	esac
+ 	;;
+ "ath11k/IPQ6018/hw1.0/board.bin")
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
+index c364698..811251b 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
++++ b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
+@@ -238,7 +238,8 @@ platform_do_upgrade() {
+ 	glinet,gl-axt1800|\
+ 	netgear,rbr350|\
+ 	netgear,rbs350|\
+-	netgear,wax214)
++	netgear,wax214|\
++	zn,m2)
+ 		nand_do_upgrade "$1"
+ 		;;
+ 	qihoo,360v6)
